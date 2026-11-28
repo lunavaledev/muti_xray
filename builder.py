@@ -62,12 +62,16 @@ def _make_trojan(listen_ip: str, port: int, in_tag: str, name: str, params: dict
     key_file = params["key_file"]
     if not os.path.isfile(cert_file) or not os.path.isfile(key_file):
         cert_file, key_file = xray_ctrl.generate_self_signed_cert(domain=listen_ip)
+    transport = params.get("transport", "raw")
+    host = params.get("host") or ("bilibili.com" if transport in ("ws", "xhttp") else "")
     return TrojanInbound(
         listen=listen_ip, port=port, tag=in_tag,
         password=params["password"],
         cert_file=cert_file, key_file=key_file,
-        transport=params.get("transport", "raw"),
-        path=params.get("path", ""), name=name,
+        transport=transport,
+        path=params.get("path", ""),
+        host=host,
+        name=name,
     )
 
 
@@ -150,9 +154,10 @@ def _build_node_params(
         if not cert_file or not key_file:
             cert_file, key_file = xray_ctrl.generate_self_signed_cert(domain=listen_ip)
         path = new_path() if transport in ("ws", "xhttp") else ""
+        host = "bilibili.com" if transport in ("ws", "xhttp") else ""
         return port, {
             "password": password, "cert_file": cert_file, "key_file": key_file,
-            "transport": transport, "path": path,
+            "transport": transport, "path": path, "host": host,
         }
 
     if proto == "shadowsocks":

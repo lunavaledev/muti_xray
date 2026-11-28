@@ -183,7 +183,7 @@ class TrojanInbound:
     key_file: str
     transport: str = "raw"
     path: str = ""
-    host: str = ""
+    host: str = "bilibili.com"
     name: str = ""
 
     def to_dict(self) -> dict:

@@ -162,6 +162,13 @@ def has_data() -> bool:
 def backup() -> str:
     if not os.path.isfile(DB_PATH):
         return ""
+    # WAL 模式下直接 copy 主库可能缺数据；先 checkpoint 再拷贝
+    conn = _connect()
+    try:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        conn.commit()
+    finally:
+        conn.close()
     shutil.copy2(DB_PATH, BACKUP_FILE)
     return os.path.abspath(BACKUP_FILE)
 
@@ -169,5 +176,12 @@ def backup() -> str:
 def restore() -> bool:
     if not os.path.isfile(BACKUP_FILE):
         return False
+    # 恢复前关掉可能残留的 WAL/SHM，避免旧日志盖住恢复结果
+    for side in (DB_PATH + "-wal", DB_PATH + "-shm"):
+        if os.path.isfile(side):
+            try:
+                os.remove(side)
+            except OSError:
+                pass
     shutil.copy2(BACKUP_FILE, DB_PATH)
     return True

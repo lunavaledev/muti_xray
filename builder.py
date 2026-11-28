@@ -88,26 +88,51 @@ _MAKERS = {
 }
 
 
-def _build_node_params(proto: str, proto_cfg: dict, listen_ip: str, port_range: Tuple[int, int] = (10000, 30000)) -> Tuple[int, dict]:
+def _alloc_rand_port(lo: int, hi: int, used: set) -> int:
+    """在范围内分配未占用的随机端口；耗尽时回退到范围外递增。"""
+    span = max(hi - lo + 1, 1)
+    for _ in range(min(span * 2, 10000)):
+        port = _rand_port(lo, hi)
+        if port not in used:
+            used.add(port)
+            return port
+    port = hi + 1
+    while port in used or port > 65535:
+        if port > 65535:
+            raise RuntimeError("无可用端口可分配")
+        port += 1
+    used.add(port)
+    return port
+
+
+def _build_node_params(
+    proto: str,
+    proto_cfg: dict,
+    listen_ip: str,
+    port_range: Tuple[int, int] = (10000, 30000),
+    used_ports: set = None,
+) -> Tuple[int, dict]:
     lo, hi = port_range
+    if used_ports is None:
+        used_ports = set()
+
+    def _maybe_rand(need: bool) -> int:
+        return _alloc_rand_port(lo, hi, used_ports) if need else 0
 
     if proto == "vmess":
         transport = proto_cfg["transport_mode"]
-        port = _rand_port(lo, hi) if proto_cfg.get("order_ports") != "y" else 0
+        port = _maybe_rand(proto_cfg.get("order_ports") != "y")
         return port, {"uuid": new_uuid(), "transport": transport, "path": new_path()}
 
     if proto == "vless":
         transport = proto_cfg["transport_mode"]
-        port = _rand_port(lo, hi) if proto_cfg.get("order_ports") != "y" else 0
+        port = _maybe_rand(proto_cfg.get("order_ports") != "y")
         return port, {"uuid": new_uuid(), "transport": transport, "path": new_path()}
 
     if proto == "socks5":
         adv = proto_cfg.get("advanced_configuration") == "y"
-        port = 0
-        if adv and proto_cfg.get("sk5_order_ports_mode") != "y":
-            port = _rand_port(lo, hi)
-        elif not adv:
-            port = _rand_port(lo, hi)
+        need_rand = (not adv) or (adv and proto_cfg.get("sk5_order_ports_mode") != "y")
+        port = _maybe_rand(need_rand)
 
         if adv and proto_cfg.get("sk5_pin_passwd_mode") == "y":
             user, passwd = "147258", "147258"
@@ -118,7 +143,7 @@ def _build_node_params(proto: str, proto_cfg: dict, listen_ip: str, port_range: 
 
     if proto == "trojan":
         transport = proto_cfg.get("transport_mode", "raw")
-        port = _rand_port(lo, hi) if proto_cfg.get("order_ports") != "y" else 0
+        port = _maybe_rand(proto_cfg.get("order_ports") != "y")
         password = proto_cfg.get("password") or f"c{_rand_str(12)}c"
         cert_file = proto_cfg.get("cert_file", "")
         key_file = proto_cfg.get("key_file", "")
@@ -131,7 +156,7 @@ def _build_node_params(proto: str, proto_cfg: dict, listen_ip: str, port_range: 
         }
 
     if proto == "shadowsocks":
-        port = _rand_port(lo, hi) if proto_cfg.get("ss_order_ports_mode") != "y" else 0
+        port = _maybe_rand(proto_cfg.get("ss_order_ports_mode") != "y")
         password = proto_cfg.get("password") or f"c{_rand_str(8)}c"
         method = proto_cfg.get("method") or "plain"
         network = proto_cfg.get("network_layer", "tcp,udp")
@@ -209,6 +234,7 @@ def build_config(
     db.set_setting("blocked_domains", json.dumps(blocked_domains, ensure_ascii=False))
 
     proto_port_counters: Dict[str, int] = {}
+    used_ports = set()
     for proto in protocols:
         cfg = proto_configs[proto]
         if _is_order_mode(proto, cfg):
@@ -218,12 +244,18 @@ def build_config(
     for card in db_cards:
         name_suffix = card["client_ip"].replace(".", "-")
         for proto in protocols:
-            rand_port, params = _build_node_params(proto, proto_configs[proto], card["listen_ip"], port_range)
+            rand_port, params = _build_node_params(
+                proto, proto_configs[proto], card["listen_ip"], port_range, used_ports,
+            )
             if rand_port > 0:
                 port = rand_port
             else:
                 proto_port_counters[proto] = proto_port_counters.get(proto, start_port) + 1
                 port = proto_port_counters[proto]
+                while port in used_ports:
+                    proto_port_counters[proto] += 1
+                    port = proto_port_counters[proto]
+                used_ports.add(port)
             in_tag = _tag(proto, card["listen_ip"], "in")
             name = f"{name_prefix}-{name_suffix}-{proto}"
             try:
@@ -245,6 +277,7 @@ def append_protocol(
 
     name_prefix = db.get_setting("name_prefix", "Node")
     max_port = db.get_max_port()
+    used_ports = {n["port"] for n in db.get_nodes()}
 
     proto_port_counters: Dict[str, int] = {}
     for proto in protocols:
@@ -256,12 +289,18 @@ def append_protocol(
     for card in cards:
         name_suffix = card["client_ip"].replace(".", "-")
         for proto in protocols:
-            rand_port, params = _build_node_params(proto, proto_configs[proto], card["listen_ip"], port_range)
+            rand_port, params = _build_node_params(
+                proto, proto_configs[proto], card["listen_ip"], port_range, used_ports,
+            )
             if rand_port > 0:
                 port = rand_port
             else:
                 proto_port_counters[proto] = proto_port_counters.get(proto, max_port) + 1
                 port = proto_port_counters[proto]
+                while port in used_ports:
+                    proto_port_counters[proto] += 1
+                    port = proto_port_counters[proto]
+                used_ports.add(port)
             in_tag = _tag(proto, card["listen_ip"], "in")
             name = f"{name_prefix}-{name_suffix}-{proto}"
             try:

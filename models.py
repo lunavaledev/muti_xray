@@ -265,5 +265,7 @@ class XrayConfig:
         config_dir = os.path.dirname(path)
         if config_dir:
             os.makedirs(config_dir, mode=0o755, exist_ok=True)
+        if self.log_path:
+            os.makedirs(self.log_path, mode=0o755, exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
             json.dump(self.build(), f, indent=4, separators=(",", ": "))

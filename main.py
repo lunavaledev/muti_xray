@@ -54,25 +54,24 @@ def _do_list_nodes() -> None:
     xray.list_nodes()
 
 
-def _save_and_restart(cfg, all_links, publish: str, append_links: bool = False) -> None:
+def _save_and_restart(cfg, all_links, publish: str) -> None:
     cfg.save(xray.CONFIG_PATH)
     print(f" {OK} {GREEN}配置已写入 {xray.CONFIG_PATH}{RESET}")
 
-    xray.restart()
-    print(f" {OK} {GREEN}Xray 服务已重启{RESET}")
+    try:
+        xray.restart()
+        print(f" {OK} {GREEN}Xray 服务已重启{RESET}")
+    except Exception:
+        print(f" {ERR} {RED}服务重启失败，请手动执行: systemctl restart xray{RESET}")
 
+    # generate_from_db / build_config 返回的是全量链接，始终覆盖写入，避免追加协议时重复
     plain_links = [l for l in all_links if l.startswith("ip:")]
     quick_links = [l for l in all_links if not l.startswith("ip:")]
-
-    if append_links:
-        lk.save_links(plain_links, append=True)
+    if plain_links:
+        lk.save_links(plain_links, append=False)
         lk.save_links(quick_links, append=True)
     else:
-        if plain_links:
-            lk.save_links(plain_links, append=False)
-            lk.save_links(quick_links, append=True)
-        else:
-            lk.save_links(quick_links, append=False)
+        lk.save_links(quick_links, append=False)
 
     if publish.lower() != "n":
         lk.publish_to_web()
@@ -145,7 +144,7 @@ def _do_append_protocol() -> None:
         port_range=(port_lo, port_hi),
     )
 
-    _save_and_restart(cfg, all_links, publish, append_links=True)
+    _save_and_restart(cfg, all_links, publish)
 
 
 def _do_backup() -> None:
@@ -195,7 +194,18 @@ def _do_clear_nodes() -> None:
         print(f" {INF} {BLUE}已取消{RESET}")
         return
     db.clear_all()
-    print(f" {OK} {GREEN}所有节点已清空{RESET}")
+    from models import XrayConfig
+    XrayConfig().save(xray.CONFIG_PATH)
+    try:
+        open("quick_link.txt", "w", encoding="utf-8").close()
+    except OSError:
+        pass
+    try:
+        xray.restart()
+        print(f" {OK} {GREEN}所有节点已清空，配置已同步并重启服务{RESET}")
+    except Exception:
+        print(f" {OK} {GREEN}所有节点已清空，配置已同步{RESET}")
+        print(f" {ERR} {RED}服务重启失败，请手动执行: systemctl restart xray{RESET}")
 
 
 def _do_about() -> None:

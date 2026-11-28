@@ -39,7 +39,14 @@ def _run(cmd: str) -> None:
 def start()   -> None: _run("systemctl start xray")
 def stop()    -> None: _run("systemctl stop xray")
 def restart() -> None: _run("systemctl restart xray")
-def status()  -> None: _run("systemctl status xray")
+
+
+def status() -> None:
+    # systemctl status 在服务未运行时返回非 0，不能用 check=True
+    try:
+        subprocess.run("systemctl status xray", shell=True)
+    except Exception as e:
+        print(f" {ERR} {RED}查询状态失败: {e}{RESET}")
 
 
 def _ensure_install_script() -> None:

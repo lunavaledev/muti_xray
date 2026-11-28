@@ -1,2 +1,7 @@
-psutil>=7.1.3
+# Python 3.6/3.7（如 CentOS 7）无较新 psutil 二进制包，且旧 gcc 默认非 C99，
+# 强制安装 7.x 源码会编译失败；5.9.x 有 manylinux wheel，且本项目只用到 net_if_addrs。
+psutil>=5.9.0,<6.0.0; python_version < "3.8"
+psutil>=7.1.3; python_version >= "3.8"
+# dataclasses 在 3.7 才进标准库；CentOS 7 / Python 3.6 需要 backport
+dataclasses>=0.8; python_version < "3.7"
 simple-term-menu>=1.6.6

@@ -1,14 +1,45 @@
-/.idea/
-*.pyc
-test.*
-/example/config.json
-/quick_link.txt
-/config.json
-.vscode/settings.json
-venv
-__pycache__
-.venv*
+# IDE / editor
+.idea/
+.vscode/
 .vscode*
+*.swp
+*.swo
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+venv/
+.venv*
 .pytest_cache/
 pytest-cache-files-*/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local AI / tooling
+.workbuddy-ai/
+.cursor/
+
+# Runtime / generated (project)
+/quick_link.txt
+/config.json
+/example/config.json
+test.*
+
+# SQLite backup & sidecar files
 xray.db
+xray.db-*
+*.db-wal
+*.db-shm
+
+# Logs / TLS leftovers if generated in cwd
+*.log
+*.pem
+*.crt
+*.key

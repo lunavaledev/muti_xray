@@ -110,13 +110,14 @@ dependency_install() {
     ${INS} -y install python36
     judge "安装 python36"
 
-    ${INS} -y install gcc python3-devel -y
-    judge "安装Python依赖"
+    # CentOS 7 上 python3-devel 不一定对应 3.6，优先装 python36-devel
+    ${INS} -y install gcc python36-devel python3-devel || ${INS} -y install gcc python3-devel -y
+    judge "安装 Python 编译依赖"
 
   elif [[ "${ID}" == "debian" && ${VERSION_ID} -ge 8 ]]; then
-     ${INS} -y install python3 python3-pip
+     ${INS} -y install python3 python3-pip python3-dev gcc
   elif [[ "${ID}" == "ubuntu" && $(echo "${VERSION_ID}" | cut -d '.' -f1) -ge 16 ]]; then
-    ${INS} -y install python3 python3-pip
+    ${INS} -y install python3 python3-pip python3-dev gcc
   else
     echo -e "${Error} ${RedBG} 当前系统为 ${ID} ${VERSION_ID} 不在支持的系统列表内，安装中断 ${Font}"
     exit 1
@@ -149,21 +150,36 @@ basic_optimization() {
 }
 
 python_requirements() {
-  pip3 install -r requirements.txt || {
-    case "$?" in
-      1)
-        echo -e "${Error} ${RedBG} pip3 安装依赖时遇到未知错误，请检查网络或依赖定义 ${Font}"
-        ;;
-      2)
-        echo -e "${Error} ${RedBG} 未找到 requirements.txt 文件，请确保文件存在且路径正确 ${Font}"
-        ;;
-      *)
-        echo -e "${Error} ${RedBG} pip3 安装过程中发生错误（错误码: $?），可能是依赖冲突或其他问题，请检查输出信息 ${Font}"
-        ;;
-    esac
-    exit 1
-  }
-  judge "安装python3 依赖"
+  # 旧版 gcc（如 CentOS 7）默认非 C99，编译含 for(int i=...) 的扩展会失败
+  export CFLAGS="${CFLAGS:+${CFLAGS} }-std=gnu99"
+
+  # 旧版 pip（如 CentOS 7 自带 9.x）不支持 --prefer-binary
+  local pip_opts=""
+  if pip3 install -h 2>&1 | grep -q -- '--prefer-binary'; then
+    pip_opts="--prefer-binary"
+  fi
+  # 无 wheel 时再源码编译（已带 CFLAGS=-std=gnu99）
+  # shellcheck disable=SC2086
+  pip3 install ${pip_opts} -r requirements.txt
+  local rc=$?
+  if [[ ${rc} -eq 0 ]]; then
+    judge "安装 python3 依赖"
+    return 0
+  fi
+
+  case "${rc}" in
+    1)
+      echo -e "${Error} ${RedBG} pip3 安装依赖失败。若为 Python 3.6 + 旧 gcc，可手动执行：${Font}"
+      echo -e "  ${Green}CFLAGS='-std=gnu99' pip3 install 'psutil>=5.9.0,<6' simple-term-menu${Font}"
+      ;;
+    2)
+      echo -e "${Error} ${RedBG} 未找到 requirements.txt 文件，请确保文件存在且路径正确 ${Font}"
+      ;;
+    *)
+      echo -e "${Error} ${RedBG} pip3 安装过程中发生错误（错误码: ${rc}），请检查输出信息 ${Font}"
+      ;;
+  esac
+  exit 1
 }
 
 prepare_process(){

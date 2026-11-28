@@ -1,8 +1,19 @@
 # encoding: utf-8
 import base64
 import json
+import os
 import subprocess
+import sys
 from typing import List
+
+
+def _safe_print(msg: str) -> None:
+    try:
+        print(msg)
+    except UnicodeEncodeError:
+        enc = getattr(sys.stdout, "encoding", None) or "utf-8"
+        sys.stdout.buffer.write((msg + "\n").encode(enc, errors="replace"))
+        sys.stdout.flush()
 
 from models import VmessInbound, VlessInbound, Socks5Inbound, ShadowsocksInbound, TrojanInbound
 
@@ -84,7 +95,90 @@ def save_links(links: List[str], path: str = "quick_link.txt", append: bool = Fa
     print(f"已{label} {len(links)} 条链接到 {path}")
 
 
+def _publish_via_curl(path: str, api_url: str) -> str:
+    """用 curl 发布；旧系统 CA 过期时回退 -k。"""
+    for insecure in (False, True):
+        cmd = [
+            "curl", "-sS", "--connect-timeout", "15", "--max-time", "30",
+            "-A", "muti-xray",
+            "--data-urlencode", "content@{0}".format(path),
+            "--data", "expiry_days=30",
+            api_url,
+        ]
+        if insecure:
+            cmd.insert(1, "-k")
+        try:
+            result = subprocess.run(
+                cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                universal_newlines=True, timeout=45,
+            )
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            return ""
+        url = (result.stdout or "").strip()
+        if result.returncode == 0 and url.startswith("http"):
+            if insecure:
+                _safe_print("提示: 系统 CA 证书过旧，已跳过 HTTPS 校验完成发布")
+            return url
+    return ""
+
+
+def _publish_via_urllib(path: str, api_url: str) -> str:
+    """Python urllib 回退；同样在校验证书失败时降级。"""
+    try:
+        from urllib.request import Request, urlopen
+        from urllib.parse import urlencode
+        import ssl
+    except ImportError:
+        return ""
+
+    try:
+        with open(path, encoding="utf-8") as f:
+            content = f.read()
+    except OSError:
+        return ""
+
+    body = urlencode({"content": content, "expiry_days": "30"}).encode()
+    contexts = [None]
+    try:
+        contexts.append(ssl._create_unverified_context())
+    except Exception:
+        pass
+
+    for ctx in contexts:
+        try:
+            req = Request(api_url, data=body, method="POST")
+            req.add_header("Content-Type", "application/x-www-form-urlencoded")
+            req.add_header("User-Agent", "muti-xray")
+            kwargs = {"timeout": 30}
+            if ctx is not None:
+                kwargs["context"] = ctx
+            with urlopen(req, **kwargs) as resp:
+                url = resp.read().decode().strip()
+            if url.startswith("http"):
+                if ctx is not None:
+                    _safe_print("提示: 系统 CA 证书过旧，已跳过 HTTPS 校验完成发布")
+                return url
+        except Exception:
+            continue
+    return ""
+
+
 def publish_to_web(path: str = "quick_link.txt", site: str = "dpaste.com") -> None:
+    if not path or not os.path.isfile(path):
+        _safe_print("发布失败: 找不到链接文件 {0}".format(path))
+        return
+
+    api_url = "https://{0}/api/v2/".format(site.rstrip("/"))
+
+    url = _publish_via_curl(path, api_url)
+    if not url:
+        url = _publish_via_urllib(path, api_url)
+
+    if url:
+        _safe_print("发布成功，分享链接: {0}".format(url))
+        return
+
+    # 最后尝试旧版 pastebinit（可能仍因 SSL 失败）
     pastebinit = "./common/pastebinit-1.6.2/pastebinit"
     try:
         result = subprocess.run(
@@ -92,13 +186,16 @@ def publish_to_web(path: str = "quick_link.txt", site: str = "dpaste.com") -> No
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             universal_newlines=True, timeout=30,
         )
-        if result.returncode == 0:
-            print(f"发布成功，分享链接: {result.stdout.strip()}")
-        else:
-            print(f"发布失败: {result.stderr.strip()}")
+        if result.returncode == 0 and result.stdout.strip():
+            _safe_print("发布成功，分享链接: {0}".format(result.stdout.strip()))
+            return
+        err = (result.stderr or result.stdout or "").strip()
+        _safe_print("发布失败: {0}".format(err or "未知错误"))
     except FileNotFoundError:
-        print(f"发布工具不存在: {pastebinit}")
+        _safe_print("发布失败: 无法访问 {0}，且 curl/urllib 均未成功".format(site))
     except subprocess.TimeoutExpired:
-        print("发布超时，请检查网络连接")
+        _safe_print("发布超时，请检查网络连接")
     except Exception as e:
-        print(f"发布时发生错误: {e}")
+        _safe_print("发布时发生错误: {0}".format(e))
+
+    _safe_print("本地链接仍可用: {0}".format(path))

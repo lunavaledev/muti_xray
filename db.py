@@ -44,16 +44,26 @@ def _connect() -> sqlite3.Connection:
 
 
 def save_cards(cards: List[dict]) -> List[dict]:
+    # 不用 ON CONFLICT：CentOS 7 自带 SQLite 3.7.x 不支持 UPSERT（需 >= 3.24）
     conn = _connect()
     result = []
     for c in cards:
-        conn.execute(
-            "INSERT INTO cards (interface, listen_ip, client_ip) VALUES (?, ?, ?) "
-            "ON CONFLICT(listen_ip) DO UPDATE SET interface=excluded.interface, client_ip=excluded.client_ip",
-            (c["interface"], c["listen_ip"], c["client_ip"]),
-        )
-        row = conn.execute("SELECT id FROM cards WHERE listen_ip = ?", (c["listen_ip"],)).fetchone()
-        result.append({**c, "id": row[0]})
+        row = conn.execute(
+            "SELECT id FROM cards WHERE listen_ip = ?", (c["listen_ip"],)
+        ).fetchone()
+        if row:
+            conn.execute(
+                "UPDATE cards SET interface = ?, client_ip = ? WHERE listen_ip = ?",
+                (c["interface"], c["client_ip"], c["listen_ip"]),
+            )
+            card_id = row[0]
+        else:
+            cur = conn.execute(
+                "INSERT INTO cards (interface, listen_ip, client_ip) VALUES (?, ?, ?)",
+                (c["interface"], c["listen_ip"], c["client_ip"]),
+            )
+            card_id = cur.lastrowid
+        result.append({**c, "id": card_id})
     conn.commit()
     conn.close()
     return result
@@ -125,9 +135,10 @@ def get_setting(key: str, default: str = "") -> str:
 
 
 def set_setting(key: str, value: str) -> None:
+    # INSERT OR REPLACE 兼容 SQLite 3.7.x；ON CONFLICT DO UPDATE 需要 3.24+
     conn = _connect()
     conn.execute(
-        "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
         (key, value),
     )
     conn.commit()

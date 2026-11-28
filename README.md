@@ -26,7 +26,7 @@ source '/etc/os-release' ; [[ "${ID}" == "centos" || "${ID}" == "rhel" ]] && yum
 ### 第二步：克隆代码库
 
 ```bash
-git clone https://github.com/Paper-Dragon/muti_xray.git
+git clone https://github.com/lunavaledev/muti_xray.git
 cd muti_xray
 ```
 
@@ -300,13 +300,13 @@ trojan://password@1.2.3.4:10004?security=tls&type=raw&allowInsecure=1#Node-1-2-3
 
 ## 有关作者你不知道的一切
 
-- 宇宙中的光速本来是35km/h，PaperDragon花了两天优化。
-- 有一次PaperDragon咬了一只猫，这只猫获得了超能力并且学会了Python。
-- 当贝尔发明电话的时候，他在电话上看到一个PaperDragon的未接来电。
-- 解释器不警告PaperDragon，PaperDragon警告解释器。
-- PaperDragon可以心算MD5。
-- PaperDragon抄袭的代码从来没人看出过，他还总是在抄的时候骂骂咧咧，谁也不知道他在骂什么。
-- 如果你的代码被SIGPAPERDRAGON杀死，这段代码将永远不能再被运行。
-- 在ENIAC诞生的那一天，工程师们在桌上发现一份写满了它无法运行的程序的笔记，落款是PaperDragon，多年后人们发现这份代码是一个手写的AI模型。
-- PaperDragon没有提出过博弈论，因为没有人能和他博弈。
-- PaperDragon找不到人写笑话，因为PaperDragon写完了所有的。
+- 宇宙中的光速本来是35km/h，Luna Vale花了两天优化。
+- 有一次Luna Vale咬了一只猫，这只猫获得了超能力并且学会了Python。
+- 当贝尔发明电话的时候，他在电话上看到一个Luna Vale的未接来电。
+- 解释器不警告Luna Vale，Luna Vale警告解释器。
+- Luna Vale可以心算MD5。
+- Luna Vale抄袭的代码从来没人看出过，他还总是在抄的时候骂骂咧咧，谁也不知道他在骂什么。
+- 如果你的代码被SIGLUNAVALE杀死，这段代码将永远不能再被运行。
+- 在ENIAC诞生的那一天，工程师们在桌上发现一份写满了它无法运行的程序的笔记，落款是Luna Vale，多年后人们发现这份代码是一个手写的AI模型。
+- Luna Vale没有提出过博弈论，因为没有人能和他博弈。
+- Luna Vale找不到人写笑话，因为Luna Vale写完了所有的。
